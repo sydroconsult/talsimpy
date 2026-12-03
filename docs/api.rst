@@ -18,7 +18,7 @@ API Reference
    :members:
    :undoc-members:
 
-.. autoclass:: talsimpy.Welinfo
+.. autoclass:: talsimpy.WelInfo
    :members:
 
 .. autoclass:: talsimpy.WelInfoEntry
