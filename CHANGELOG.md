@@ -1,5 +1,19 @@
 # talsimpy
 
+Version 3.1.0
+-------------
+NEW:
+* Timeseries.read_welinfo() is now public and returns the new dataclasses `WelInfo` and `WelInfoEntry`
+* Support for Python 3.14 and 3.15
+* New property `TalsimEngine.version_tuple` for comparing engine versions
+
+CHANGED:
+* `TalsimEngine.launch()` now allows run file paths containing hyphens for Talsim.Engine >= 4.1.32 (engine bug #457 is fixed there)
+
+FIXED:
+* `TalsimEngine.simulate()`/`launch()` failed if the Windows environment variable `NoDefaultCurrentDirectoryInExePath` was set; the engine is now launched via its absolute executable path (#13)
+* Fixed encoding error when reading ANSI-encoded UVF files (#14)
+
 Version 3.0.0
 -------------
 CHANGED:

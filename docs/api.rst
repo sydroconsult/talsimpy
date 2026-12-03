@@ -17,3 +17,9 @@ API Reference
 .. autoclass:: talsimpy.Timeseries
    :members:
    :undoc-members:
+
+.. autoclass:: talsimpy.Welinfo
+   :members:
+
+.. autoclass:: talsimpy.WelInfoEntry
+   :members:
