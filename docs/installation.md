@@ -19,6 +19,10 @@
 
  ## Development installation
 
+ The development setup uses [uv](https://docs.astral.sh/uv/) for managing Python versions, the virtual environment and dependencies.
+ Install it first, e.g. on Windows with `winget install --id=astral-sh.uv -e` or with `pip install uv`
+ (see the [uv installation guide](https://docs.astral.sh/uv/getting-started/installation/)).
+
  ```bash
  git clone https://github.com/sydroconsult/talsimpy.git
  cd talsimpy
