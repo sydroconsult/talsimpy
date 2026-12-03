@@ -19,6 +19,9 @@ pytestmark = pytest.mark.engine
 
 PATH_KINDS = ["relative", "absolute"]
 
+# first Talsim.Engine version that supports run file paths containing hyphens (engine bug #457)
+MIN_VERSION_HYPHEN_PATHS = (4, 1, 32)
+
 
 def _engine(engine_dir: Path, path_kind: str, monkeypatch) -> TalsimEngine:
     """Returns a TalsimEngine instance created with a relative or absolute path"""
@@ -114,8 +117,8 @@ def test_launch_runfile_outside_engine_dir(talsim_engine, kal_faktor_dataset):
     assert talsim_engine.simulate(kal_faktor_dataset) is True
     dir_run = Path(tempfile.mkdtemp())
     try:
-        if "-" in str(dir_run):
-            pytest.skip(f"Temp directory {dir_run} contains a hyphen")
+        if "-" in str(dir_run) and talsim_engine.version_tuple < MIN_VERSION_HYPHEN_PATHS:
+            pytest.skip(f"Temp directory {dir_run} contains a hyphen, which is not supported by Talsim.Engine v{talsim_engine.version}")
         runfile = dir_run / "talsim.run"
         shutil.copy2(talsim_engine.path / "talsim.run", runfile)
         assert talsim_engine.launch(runfile) == 0
@@ -124,7 +127,9 @@ def test_launch_runfile_outside_engine_dir(talsim_engine, kal_faktor_dataset):
 
 
 def test_launch_runfile_with_hyphen_raises(talsim_engine, kal_faktor_dataset, tmp_path):
-    # tmp_path always contains "pytest-of-<user>", hyphens are not supported by the engine (see #457)
+    # tmp_path always contains "pytest-of-<user>", hyphens are not supported by engines < 4.1.32 (see #457)
+    if talsim_engine.version_tuple >= MIN_VERSION_HYPHEN_PATHS:
+        pytest.skip(f"Talsim.Engine v{talsim_engine.version} supports run file paths containing hyphens")
     assert talsim_engine.simulate(kal_faktor_dataset) is True
     runfile = tmp_path / "run" / "talsim.run"
     runfile.parent.mkdir()
@@ -132,6 +137,79 @@ def test_launch_runfile_with_hyphen_raises(talsim_engine, kal_faktor_dataset, tm
     assert "-" in str(runfile.absolute())
     with pytest.raises(Exception, match="hyphen"):
         talsim_engine.launch(runfile)
+
+
+def test_launch_runfile_with_hyphen(talsim_engine, kal_faktor_dataset, tmp_path):
+    # tmp_path always contains "pytest-of-<user>", hyphens are supported by engines >= 4.1.32 (see #457)
+    if talsim_engine.version_tuple < MIN_VERSION_HYPHEN_PATHS:
+        pytest.skip(f"Talsim.Engine v{talsim_engine.version} does not support run file paths containing hyphens")
+    assert talsim_engine.simulate(kal_faktor_dataset) is True
+    runfile = tmp_path / "run" / "talsim.run"
+    runfile.parent.mkdir()
+    shutil.copy2(talsim_engine.path / "talsim.run", runfile)
+    assert "-" in str(runfile.absolute())
+    assert talsim_engine.launch(runfile) == 0
+
+
+# --- version-dependent behaviour, using a fake engine (no real Talsim engine required) ---
+
+class _FakePopen:
+    """Replacement for subprocess.Popen that records the calls instead of launching a process"""
+    calls = []
+
+    def __init__(self, args, **kwargs):
+        _FakePopen.calls.append(args)
+
+    def wait(self) -> int:
+        return 0
+
+
+@pytest.fixture
+def fake_engine(tmp_path, monkeypatch):
+    """Returns a factory creating a TalsimEngine with a dummy executable and a changelog of the given version"""
+    import talsimpy.talsimengine
+    _FakePopen.calls = []
+    monkeypatch.setattr(talsimpy.talsimengine.subprocess, "Popen", _FakePopen)
+
+    def _create(version: str) -> TalsimEngine:
+        path = tmp_path / "engine"
+        path.mkdir(exist_ok=True)
+        (path / "talsimw64.exe").write_bytes(b"")
+        (path / "TALSIM.CHANGELOG").write_text(f"Version {version}\n")
+        return TalsimEngine(path)
+
+    return _create
+
+
+@pytest.mark.parametrize("version, expected", [
+    ("4.1.28", (4, 1, 28)),
+    ("4.1.32-beta", (4, 1, 32)),
+    ("10.0.1", (10, 0, 1)),
+])
+def test_version_tuple(fake_engine, version, expected):
+    assert fake_engine(version).version_tuple == expected
+
+
+@pytest.mark.parametrize("version, supported", [
+    ("4.1.27", False),
+    ("4.1.31", False),
+    ("4.1.32", True),
+    ("4.2.0", True),
+    ("5.0.0", True),
+])
+def test_launch_hyphen_fake_engine(fake_engine, tmp_path, version, supported):
+    engine = fake_engine(version)
+    runfile = tmp_path / "run-dir" / "talsim.run"
+    runfile.parent.mkdir()
+    runfile.write_text("[TALSIM]\n")
+    if supported:
+        assert engine.launch(runfile) == 0
+        assert len(_FakePopen.calls) == 1
+        assert _FakePopen.calls[0][1] == str(runfile.absolute())
+    else:
+        with pytest.raises(Exception, match="hyphen"):
+            engine.launch(runfile)
+        assert _FakePopen.calls == []
 
 
 # --- regression test for #13 ---

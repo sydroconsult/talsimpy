@@ -21,6 +21,7 @@ logger = logging.getLogger(__name__)
 
 FILENAME_EXE = "talsimw64.exe"
 FILENAME_CHANGELOG = "TALSIM.CHANGELOG"
+MIN_VERSION_HYPHEN_PATHS = (4, 1, 32) # Engine-Bug #457 behoben
 
 class TalsimEngine:
     """
@@ -67,7 +68,16 @@ class TalsimEngine:
                     return m.group(1)
             else:
                 raise Exception("Unable to read version number from changelog")
-
+    
+    @property
+    def version_tuple(self) -> tuple[int, int, int]:
+        """
+        Returns the Talsim engine version as a tuple of integers (major, minor, patch) for comparisons
+        """
+        m = re.match(r"^(\d+)\.(\d+)\.(\d+)", self.version)
+        if not m:
+            raise Exception(f"Unable to parse version number {self.version}!")
+        return int(m.group(1)), int(m.group(2)), int(m.group(3))
 
     def simulate(self, 
                  dataset: TalsimDataset|TalsimScenario, 
@@ -93,7 +103,7 @@ class TalsimEngine:
 
         # check
         if isinstance(dataset, TalsimScenario):
-            if int(self.version.split(".")[0]) < 4:
+            if self.version_tuple[0] < 4:
                 raise Exception(f"Simulating a TalsimScenario instance requires Talsim.Engine >= 4.x!")
             if path_timeseries is None:
                 raise Exception(f"Parameter path_timeseries not provided!")
@@ -195,9 +205,8 @@ class TalsimEngine:
             runfile = runfile.name
         else:
             runfile = runfile.absolute()
-            if "-" in str(runfile):
-                #TODO: cannot deal with run file paths containing hyphens due to a bug in the Talsim engine (see #457).
-                raise Exception(f"Run file path {runfile} contains a hyphen, which is currently not supported by Talsim engine (see #457)!")
+            if "-" in str(runfile) and self.version_tuple < MIN_VERSION_HYPHEN_PATHS:
+                raise Exception(f"Run file path {runfile} contains a hyphen, which is not supported by Talsim.Engine < 4.1.32 (v{self.version}, see #457)!")
 
         logger.info(f"Launching Talsim.Engine v{self.version}...")
         
@@ -223,19 +232,11 @@ class TalsimEngine:
         """
         # checks
 
-        # get version number parts
-        m = re.match(r"^(\d+)\.(\d+)\.(\d+)(.+)?$", self.version)
-        if not m:
-            raise Exception(f"Unable to parse version number {self.version}!")
-        major, minor, patch = int(m.group(1)), int(m.group(2)), int(m.group(3))
-        
         # check whether version is >= 4.1.17 (the version where KTRCheck was introduced)
-        if major < 4 or minor < 1 or patch < 17:
+        if self.version_tuple < (4, 1, 17):
             raise Exception(f"Running a KTRCheck requires Talsim.Engine >= 4.1.17!")
         
         if isinstance(dataset, TalsimScenario):
-            if major < 4:
-                raise Exception(f"Handling a TalsimScenario instance requires Talsim.Engine >= 4.x!")
             if path_output is None:
                 raise Exception(f"Parameter path_output not provided!")
             path_output = Path(path_output)
@@ -280,11 +281,9 @@ class TalsimEngine:
             # success
             logger.info("KTRCheck successful!")
             return True
-
-
+    
     def __repr__(self) -> str:
         return f"TalsimEngine in {self.path}"
-
 
     @staticmethod
     def read_runfile(runfile: Path|str) -> dict[str, str]:
