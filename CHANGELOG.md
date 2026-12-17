@@ -1,5 +1,10 @@
 # talsimpy
 
+Unreleased
+----------
+REMOVED:
+* `TalsimEngine.ktrcheck()` was removed (#19)
+
 Version 3.1.0
 -------------
 NEW:
